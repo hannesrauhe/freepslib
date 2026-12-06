@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+<!-- days:-1 -->
+<!-- max:999 -->
+<!-- calls:3 -->
+<timestamp>1711111602</timestamp>
+<Call><Id>3</Id><Type>1</Type><Caller>01701234567</Caller><Called>SIP: 100</Called><CalledNumber>100</CalledNumber><Name>Max Mustermann</Name><Numbertype>sip</Numbertype><Device>Anrufbeantworter</Device><Port>40</Port><Date>05.12.26 12:18</Date><Duration>0:01</Duration><Count></Count><Path>/download.lua?path=/data/tam/rec/rec.0.002</Path></Call>
+<Call><Id>2</Id><Type>1</Type><Caller>01701234567</Caller><Called>SIP: 100</Called><CalledNumber>100</CalledNumber><Name>Max Mustermann</Name><Numbertype>sip</Numbertype><Device>Anrufbeantworter</Device><Port>40</Port><Date>05.12.26 12:17</Date><Duration>0:01</Duration><Count></Count><Path>/download.lua?path=/data/tam/rec/rec.0.001</Path></Call>
+<Call><Id>1</Id><Type>3</Type><Caller>01707654321</Caller><Called>SIP: 100</Called><CalledNumber>100</CalledNumber><Name>Erika Musterfrau</Name><Numbertype>sip</Numbertype><Device>Fon</Device><Port>4</Port><Date>04.12.26 09:12</Date><Duration>0:00</Duration><Count></Count><Path></Path></Call>
+<!-- calls:0 -->
+</root>

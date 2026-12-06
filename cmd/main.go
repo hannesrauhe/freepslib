@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"os"
 
 	"github.com/hannesrauhe/freepslib"
 )
@@ -20,8 +21,11 @@ func main() {
 	action := flag.String("a", "X_AVM-DE_GetSpecificHostEntryByIP", "Action to call")
 	argumentName := flag.String("k", "NewIPAddress", "Argument name")
 	argumentValue := flag.String("v", "192.168.10.1", "Argument value")
+	tamIndex := flag.Int("i", 0, "Index of the answering machine")
+	dlPath := flag.String("d", "", "Path to download, e.g. /download.lua?path=/data/tam/rec/rec.0.002")
+	dlFile := flag.String("o", "rec.au", "File to write the download to")
 
-	mode := flag.String("m", "call", "Mode: call, getsvc, getactions, getarguments, deviceList")
+	mode := flag.String("m", "call", "Mode: call, getsvc, getactions, getarguments, deviceList, calls, tams, tammessages, download")
 
 	flag.Parse()
 
@@ -59,10 +63,53 @@ func main() {
 		x, err := fl.GetDeviceList()
 		if err != nil {
 			fmt.Println(err)
+			return
 		}
 		for _, d := range x.Device {
 			json, _ := json.Marshal(d)
 			fmt.Println(string(json))
 		}
+	case "calls":
+		x, err := fl.GetCalls()
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		for _, c := range x {
+			json, _ := json.Marshal(c)
+			fmt.Println(string(json))
+		}
+	case "tams":
+		x, err := fl.GetTAMs()
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		for _, t := range x {
+			json, _ := json.Marshal(t)
+			fmt.Println(string(json))
+		}
+	case "tammessages":
+		x, err := fl.GetTAMMessages(*tamIndex)
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		for _, m := range x {
+			json, _ := json.Marshal(m)
+			fmt.Println(string(json))
+		}
+	case "download":
+		byt, err := fl.Download(*dlPath)
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		err = os.WriteFile(*dlFile, byt, 0644)
+		if err != nil {
+			fmt.Println(err)
+			return
+		}
+		fmt.Printf("wrote %v bytes to %v\n", len(byt), *dlFile)
 	}
 }

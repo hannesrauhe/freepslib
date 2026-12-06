@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Root>
+<!-- index:0 -->
+<!-- max:999 -->
+<!-- tam calls:3 -->
+<Message>
+	<Index>2</Index>
+	<Tam>0</Tam>
+	<Called>100</Called>
+	<Date>05.12.26 12:18</Date>
+	<Duration>0:01</Duration>
+	<Inbook>1</Inbook>
+	<Name>Max Mustermann</Name>
+	<New>1</New>
+	<Number>01701234567</Number>
+	<Path>/download.lua?path=/data/tam/rec/rec.0.002</Path>
+</Message>
+<Message>
+	<Index>1</Index>
+	<Tam>0</Tam>
+	<Called>100</Called>
+	<Date>05.12.26 12:17</Date>
+	<Duration>0:01</Duration>
+	<Inbook>1</Inbook>
+	<Name>Max Mustermann</Name>
+	<New>1</New>
+	<Number>01701234567</Number>
+	<Path>/download.lua?path=/data/tam/rec/rec.0.001</Path>
+</Message>
+<Message>
+	<Index>0</Index>
+	<Tam>0</Tam>
+	<Called>100</Called>
+	<Date>05.12.26 12:14</Date>
+	<Duration>0:01</Duration>
+	<Inbook>1</Inbook>
+	<Name>Max Mustermann</Name>
+	<New>0</New>
+	<Number>01701234567</Number>
+	<Path>/download.lua?path=/data/tam/rec/rec.0.000</Path>
+</Message>
+</Root>
