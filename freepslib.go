@@ -13,7 +13,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 	"unicode/utf16"
 
@@ -106,6 +105,32 @@ func (f *Freeps) getHttpClient() *http.Client {
 	return &http.Client{Transport: tr, Timeout: time.Second * 10}
 }
 
+// readResponse reads the body of a response and checks the status code.
+func (f *Freeps) readResponse(resp *http.Response) ([]byte, error) {
+	defer resp.Body.Close()
+
+	byt, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, errors.New("cannot read response")
+	}
+	if resp.StatusCode != http.StatusOK {
+		f.logger.Debugf("Unexpected http status: %v, Body:\n %q", resp.Status, byt)
+		return nil, fmt.Errorf("http status code %v", resp.StatusCode)
+	}
+	f.logger.Debugf("Received data:\n %q\n", byt)
+	return byt, nil
+}
+
+// getURL retrieves a file from the fritzbox web interface. The session id has to be part of
+// the URL, the fritzbox does not use cookies.
+func (f *Freeps) getURL(rawURL string) ([]byte, error) {
+	resp, err := f.getHttpClient().Get(rawURL)
+	if err != nil {
+		return nil, fmt.Errorf("request to %v failed: %w", rawURL, err)
+	}
+	return f.readResponse(resp)
+}
+
 /****** AUTH *****/
 
 type AvmSessionInfo struct {
@@ -130,30 +155,16 @@ func (f *Freeps) calculateChallengeURL(challenge string) string {
 }
 
 func (f *Freeps) getSid() (string, error) {
-	login_url := "https://" + f.conf.Address + "/login_sid.lua"
-	client := f.getHttpClient()
 	// get Challenge:
-	first_resp, err := client.Get(login_url)
+	byt, err := f.getURL("https://" + f.conf.Address + "/login_sid.lua")
 	if err != nil {
 		return "", err
 	}
-	defer first_resp.Body.Close()
-
 	var unauth AvmSessionInfo
-	byt, err := io.ReadAll(first_resp.Body)
-	if err != nil {
-		return "", err
-	}
 	xml.Unmarshal(byt, &unauth)
 
 	// respond to Challenge and get SID
-	second_resp, err := client.Get(f.calculateChallengeURL(unauth.Challenge))
-	if err != nil {
-		return "", err
-	}
-	defer second_resp.Body.Close()
-
-	byt, err = io.ReadAll(second_resp.Body)
+	byt, err = f.getURL(f.calculateChallengeURL(unauth.Challenge))
 	if err != nil {
 		return "", err
 	}
@@ -203,18 +214,11 @@ func (f *Freeps) queryData(payload map[string]string, AvmResponse interface{}) e
 		if err != nil {
 			return errors.New("cannot PostForm: " + err.Error())
 		}
-		defer dataResp.Body.Close()
 
-		byt, err := io.ReadAll(dataResp.Body)
+		byt, err := f.readResponse(dataResp)
 		if err != nil {
-			return errors.New("cannot read response")
+			return err
 		}
-		if dataResp.StatusCode != 200 {
-			f.logger.Debugf("Unexpected http status: %v, Body:\n %v", dataResp.Status, byt)
-			return errors.New("http status code != 200")
-		}
-
-		f.logger.Debugf("Received data:\n %q\n", byt)
 
 		err = json.Unmarshal(byt, &AvmResponse)
 		if err == nil {
@@ -231,92 +235,6 @@ func (f *Freeps) queryData(payload map[string]string, AvmResponse interface{}) e
 	}
 
 	return nil
-}
-
-/****** TR-064 *****/
-
-// callTR64 calls a TR-064 action and returns the response keyed by argument name ("NewMessages").
-// The upnp layer keys its result by state variable name, which is not stable between FRITZ!OS versions.
-func (f *Freeps) callTR64(serviceName string, actionName string, arg *fritzbox_upnp.ActionArgument) (map[string]interface{}, error) {
-	action, err := f.getAction(serviceName, actionName)
-	if err != nil {
-		return nil, err
-	}
-	rmap, err := action.Call(arg)
-	if err != nil {
-		return nil, fmt.Errorf("cannot call action %v: %w", actionName, err)
-	}
-	res := make(map[string]interface{}, len(rmap))
-	for argName, argument := range action.ArgumentMap {
-		if argument.Direction != "out" || argument.StateVariable == nil {
-			continue
-		}
-		if v, ok := rmap[argument.StateVariable.Name]; ok {
-			res[argName] = v
-		}
-	}
-	return res, nil
-}
-
-func (f *Freeps) fetchURL(rawURL string) ([]byte, error) {
-	resp, err := f.getHttpClient().Get(rawURL)
-	if err != nil {
-		return nil, fmt.Errorf("request to %v failed: %w", rawURL, err)
-	}
-	defer resp.Body.Close()
-
-	byt, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, errors.New("cannot read response")
-	}
-	if resp.StatusCode != http.StatusOK {
-		f.logger.Debugf("Unexpected http status: %v, Body:\n %q", resp.Status, byt)
-		return nil, fmt.Errorf("http status code != 200")
-	}
-	f.logger.Debugf("Received data:\n %q\n", byt)
-	return byt, nil
-}
-
-// queryTR64List calls an action that only hands out the URL of an XML list, and retrieves that list.
-// The URL carries a session id, so the whole exchange is repeated once if fetching the list fails.
-// AVM names the url argument differently per action, so all candidates are tried.
-func (f *Freeps) queryTR64List(serviceName string, actionName string, argName string, argValue interface{}, urlArgNames ...string) ([]byte, error) {
-	var arg *fritzbox_upnp.ActionArgument
-	if argName != "" {
-		arg = &fritzbox_upnp.ActionArgument{Name: argName, Value: argValue}
-	}
-
-	var err error
-	for i := 0; i < 2; i++ {
-		var res map[string]interface{}
-		res, err = f.callTR64(serviceName, actionName, arg)
-		if err != nil {
-			return nil, err
-		}
-		listURL := ""
-		for _, name := range urlArgNames {
-			if url, ok := res[name].(string); ok {
-				listURL = url
-				break
-			}
-		}
-		if listURL == "" {
-			// some actions return the list as inline XML instead of a URL
-			for _, v := range res {
-				if s, ok := v.(string); ok && strings.HasPrefix(strings.TrimSpace(s), "<") {
-					return []byte(s), nil
-				}
-			}
-			return nil, fmt.Errorf("%v: none of %v found in response: %v", actionName, urlArgNames, res)
-		}
-		var byt []byte
-		byt, err = f.fetchURL(listURL)
-		if err == nil {
-			return byt, nil
-		}
-		f.logger.Debugf("Cannot fetch list from %v: %v", listURL, err)
-	}
-	return nil, err
 }
 
 func (f *Freeps) GetData() (*AvmDataResponse, error) {
@@ -367,50 +285,6 @@ func (f *Freeps) WakeUpDevice(uid string) error {
 		return errors.New("device wakeup seems to have failed")
 	}
 	return nil
-}
-
-// Download retrieves a file from the fritzbox web interface, e.g. a TAM recording.
-// path is the relative URL as reported in the call list, e.g. "/download.lua?path=/data/tam/rec/rec.0.002".
-func (f *Freeps) Download(path string) ([]byte, error) {
-	sep := "?"
-	if strings.Contains(path, "?") {
-		sep = "&"
-	}
-	dlURL := fmt.Sprintf("https://%s%s%ssid=%%s", f.conf.Address, path, sep)
-
-	var byt []byte
-	var err error
-	for i := 0; i < 2; i++ {
-		if f.SID == "" {
-			err = f.login()
-			if err != nil {
-				return nil, err
-			}
-		}
-		byt, err = f.getRaw(fmt.Sprintf(dlURL, f.SID))
-		// an expired session answers with the login page instead of the file
-		if err == nil && !bytes.HasPrefix(bytes.TrimSpace(byt), []byte("<")) {
-			return byt, nil
-		}
-		f.SID = ""
-	}
-	if err != nil {
-		return nil, err
-	}
-	return nil, fmt.Errorf("download of %v returned a login page, check user rights", path)
-}
-
-func (f *Freeps) getRaw(url string) ([]byte, error) {
-	resp, err := f.getHttpClient().Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("http status code %v", resp.StatusCode)
-	}
-	return io.ReadAll(resp.Body)
 }
 
 /**** HOME AUTOMATION *****/

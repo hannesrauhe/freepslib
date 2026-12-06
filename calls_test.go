@@ -1,6 +1,7 @@
 package freepslib
 
 import (
+	"encoding/xml"
 	"os"
 	"testing"
 
@@ -11,8 +12,12 @@ func TestCallListUnmarshal(t *testing.T) {
 	byteValue, err := os.ReadFile("./_testdata/test_calllist.xml")
 	assert.NilError(t, err)
 
-	calls, err := parseCallList(byteValue)
+	var list struct {
+		Calls []AvmCall `xml:"Call"`
+	}
+	err = xml.Unmarshal(byteValue, &list)
 	assert.NilError(t, err)
+	calls := list.Calls
 	assert.Equal(t, len(calls), 3)
 
 	assert.Equal(t, calls[0].Id, 3)
@@ -33,8 +38,12 @@ func TestTAMListUnmarshal(t *testing.T) {
 	byteValue, err := os.ReadFile("./_testdata/test_tam_list.xml")
 	assert.NilError(t, err)
 
-	items, err := decodeRepeated[AvmTAM](byteValue, "Item")
+	var list struct {
+		Items []AvmTAM `xml:"Item"`
+	}
+	err = xml.Unmarshal(byteValue, &list)
 	assert.NilError(t, err)
+	items := list.Items
 	assert.Equal(t, len(items), 5)
 
 	configured := []AvmTAM{}
@@ -53,8 +62,12 @@ func TestTAMMessageListUnmarshal(t *testing.T) {
 	byteValue, err := os.ReadFile("./_testdata/test_tam_messages.xml")
 	assert.NilError(t, err)
 
-	messages, err := parseTAMMessageList(byteValue)
+	var list struct {
+		Messages []AvmTAMMessage `xml:"Message"`
+	}
+	err = xml.Unmarshal(byteValue, &list)
 	assert.NilError(t, err)
+	messages := list.Messages
 	assert.Equal(t, len(messages), 3)
 
 	assert.Equal(t, messages[0].Index, 2)
