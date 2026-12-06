@@ -105,6 +105,38 @@ func (f *Freeps) getHttpClient() *http.Client {
 	return &http.Client{Transport: tr, Timeout: time.Second * 10}
 }
 
+// readResponse reads the body of a response and checks the status code.
+func (f *Freeps) readResponse(resp *http.Response) ([]byte, error) {
+	defer resp.Body.Close()
+
+	byt, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, errors.New("cannot read response")
+	}
+
+	// downloads are binary and can be megabytes, keep the debug log readable
+	logBody := byt
+	if len(logBody) > 512 {
+		logBody = logBody[:512]
+	}
+	f.logger.Debugf("http status %v, %d bytes, starting with %q", resp.Status, len(byt), logBody)
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("http status code %v", resp.StatusCode)
+	}
+	return byt, nil
+}
+
+// getURL retrieves a file from the fritzbox web interface. The session id has to be part of
+// the URL, the fritzbox does not use cookies.
+func (f *Freeps) getURL(rawURL string) ([]byte, error) {
+	resp, err := f.getHttpClient().Get(rawURL)
+	if err != nil {
+		return nil, fmt.Errorf("request to %v failed: %w", rawURL, err)
+	}
+	return f.readResponse(resp)
+}
+
 /****** AUTH *****/
 
 type AvmSessionInfo struct {
@@ -129,30 +161,16 @@ func (f *Freeps) calculateChallengeURL(challenge string) string {
 }
 
 func (f *Freeps) getSid() (string, error) {
-	login_url := "https://" + f.conf.Address + "/login_sid.lua"
-	client := f.getHttpClient()
 	// get Challenge:
-	first_resp, err := client.Get(login_url)
+	byt, err := f.getURL("https://" + f.conf.Address + "/login_sid.lua")
 	if err != nil {
 		return "", err
 	}
-	defer first_resp.Body.Close()
-
 	var unauth AvmSessionInfo
-	byt, err := io.ReadAll(first_resp.Body)
-	if err != nil {
-		return "", err
-	}
 	xml.Unmarshal(byt, &unauth)
 
 	// respond to Challenge and get SID
-	second_resp, err := client.Get(f.calculateChallengeURL(unauth.Challenge))
-	if err != nil {
-		return "", err
-	}
-	defer second_resp.Body.Close()
-
-	byt, err = io.ReadAll(second_resp.Body)
+	byt, err = f.getURL(f.calculateChallengeURL(unauth.Challenge))
 	if err != nil {
 		return "", err
 	}
@@ -202,18 +220,11 @@ func (f *Freeps) queryData(payload map[string]string, AvmResponse interface{}) e
 		if err != nil {
 			return errors.New("cannot PostForm: " + err.Error())
 		}
-		defer dataResp.Body.Close()
 
-		byt, err := io.ReadAll(dataResp.Body)
+		byt, err := f.readResponse(dataResp)
 		if err != nil {
-			return errors.New("cannot read response")
+			return err
 		}
-		if dataResp.StatusCode != 200 {
-			f.logger.Debugf("Unexpected http status: %v, Body:\n %v", dataResp.Status, byt)
-			return errors.New("http status code != 200")
-		}
-
-		f.logger.Debugf("Received data:\n %q\n", byt)
 
 		err = json.Unmarshal(byt, &AvmResponse)
 		if err == nil {
