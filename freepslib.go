@@ -113,11 +113,17 @@ func (f *Freeps) readResponse(resp *http.Response) ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("cannot read response")
 	}
+
+	// downloads are binary and can be megabytes, keep the debug log readable
+	logBody := byt
+	if len(logBody) > 512 {
+		logBody = logBody[:512]
+	}
+	f.logger.Debugf("http status %v, %d bytes, starting with %q", resp.Status, len(byt), logBody)
+
 	if resp.StatusCode != http.StatusOK {
-		f.logger.Debugf("Unexpected http status: %v, Body:\n %q", resp.Status, byt)
 		return nil, fmt.Errorf("http status code %v", resp.StatusCode)
 	}
-	f.logger.Debugf("Received data:\n %q\n", byt)
 	return byt, nil
 }
 

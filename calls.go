@@ -204,13 +204,10 @@ func (f *Freeps) GetTAMMessages(index int) ([]AvmTAMMessage, error) {
 /****** DOWNLOAD *****/
 
 // Download retrieves a file from the fritzbox web interface, e.g. a TAM recording.
-// path is the relative URL as reported in the call list, e.g. "/download.lua?path=/data/tam/rec/rec.0.002".
+// path is the absolute path on the fritzbox, e.g. "/data/tam/rec/rec.0.002".
+// This is the endpoint the fritzbox web UI itself uses, download.lua is not usable for recordings.
 func (f *Freeps) Download(path string) ([]byte, error) {
-	sep := "?"
-	if strings.Contains(path, "?") {
-		sep = "&"
-	}
-	dlURL := fmt.Sprintf("https://%s%s%ssid=%%s", f.conf.Address, path, sep)
+	dlURL := fmt.Sprintf("https://%s/cgi-bin/luacgi_notimeout?sid=%%s&script=/lua/photo.lua&myabfile=%s", f.conf.Address, path)
 
 	var byt []byte
 	var err error
@@ -223,7 +220,7 @@ func (f *Freeps) Download(path string) ([]byte, error) {
 		}
 		byt, err = f.getURL(fmt.Sprintf(dlURL, f.SID))
 		if err != nil {
-			err = fmt.Errorf("cannot download %v: %w (the fritzbox answers with 404 for pages the user is not allowed to access)", path, err)
+			err = fmt.Errorf("cannot download %v: %w", path, err)
 			continue
 		}
 		// an expired session answers with the login page instead of the file

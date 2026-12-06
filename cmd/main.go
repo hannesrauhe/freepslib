@@ -22,7 +22,7 @@ func main() {
 	argumentName := flag.String("k", "NewIPAddress", "Argument name")
 	argumentValue := flag.String("v", "192.168.10.1", "Argument value")
 	tamIndex := flag.Int("i", 0, "Index of the answering machine")
-	dlPath := flag.String("d", "", "Path to download, e.g. /download.lua?path=/data/tam/rec/rec.0.002")
+	dlPath := flag.String("d", "", "Path to download, e.g. /data/tam/rec/rec.0.002")
 	dlFile := flag.String("o", "rec.au", "File to write the download to")
 
 	mode := flag.String("m", "call", "Mode: call, getsvc, getactions, getarguments, deviceList, calls, tams, tammessages, download")
