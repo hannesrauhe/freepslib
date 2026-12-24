@@ -328,6 +328,24 @@ type AvmDeviceColorcontrol struct {
 	Temperature int `xml:"temperature"`
 }
 
+// AvmColorDefaults is the color palette a device can display, from getcolordefaults.
+type AvmColorDefaults struct {
+	HS []AvmColorHue `xml:"hsdefaults>hs"`
+}
+
+// AvmColorHue is one supported hue with its saturation steps.
+type AvmColorHue struct {
+	Name   string          `xml:"name"`
+	Colors []AvmColorValue `xml:"color"`
+}
+
+// AvmColorValue is one supported hue/saturation pair; only these are applied by the lamp.
+type AvmColorValue struct {
+	Hue int `xml:"hue,attr"`
+	Sat int `xml:"sat,attr"`
+	Val int `xml:"val,attr"`
+}
+
 type AvmNextChange struct {
 	Endperiod int `xml:"endperiod"`
 	TChange   int `xml:"tchange"`
@@ -520,6 +538,24 @@ func (f *Freeps) GetTemplateList() (*AvmTemplateList, error) {
 		return nil, errors.New("cannot parse XML response")
 	}
 
+	return avm_resp, nil
+}
+
+// GetColorDefaults returns the colors the device can display; setcolor values outside this
+// palette are answered with 200 by the box but never applied by the lamp.
+func (f *Freeps) GetColorDefaults(ain string) (*AvmColorDefaults, error) {
+	byt, err := f.queryHomeAutomation("getcolordefaults", ain, make(map[string]string))
+	if err != nil {
+		return nil, err
+	}
+	return parseColorDefaults(byt)
+}
+
+func parseColorDefaults(byt []byte) (*AvmColorDefaults, error) {
+	var avm_resp *AvmColorDefaults
+	if err := xml.Unmarshal(byt, &avm_resp); err != nil {
+		return nil, errors.New("cannot parse XML response")
+	}
 	return avm_resp, nil
 }
 
